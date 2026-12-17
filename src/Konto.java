@@ -2,20 +2,20 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 
 /**
- * Model konta klienta bankomatu.
- * Przechowuje dane konta oraz informacje o wypłatach zrobionych danego dnia
- * (potrzebne do pilnowania dziennego limitu).
+ * Klasa przechowuje dane jednego konta.
+ * Zapisuje też, ile pieniędzy wypłacono dzisiaj.
  */
 public class Konto {
-    private final String numerKarty;
-    private String pin;
-    private final String imie;
-    private final String nazwisko;
-    private BigDecimal saldo;
-    private boolean zablokowane;
-    private BigDecimal wyplaconoDzis;
-    private LocalDate dzienWyplat;
+    private final String numerKarty; // numer karty klienta
+    private String pin; // PIN do logowania
+    private final String imie; // imię klienta
+    private final String nazwisko; // nazwisko klienta
+    private BigDecimal saldo; // pieniądze na koncie
+    private boolean zablokowane; // czy karta jest zablokowana
+    private BigDecimal wyplaconoDzis; // suma wypłat z dzisiaj
+    private LocalDate dzienWyplat; // data ostatniej wypłaty
 
+    /** Tworzy konto z podanymi danymi. */
     public Konto(String numerKarty, String pin, String imie, String nazwisko,
                  BigDecimal saldo, boolean zablokowane,
                  BigDecimal wyplaconoDzis, LocalDate dzienWyplat) {
@@ -70,26 +70,28 @@ public class Konto {
         return pin.equals(podanyPin);
     }
 
+    /** Ustawia nowy PIN. */
     public void zmienPin(String nowyPin) {
         this.pin = nowyPin;
     }
 
+    /** Blokuje kartę. */
     public void zablokuj() {
         this.zablokowane = true;
     }
 
-    /** Zwiększa saldo po wpłacie. */
+    /** Dodaje pieniądze do salda. */
     public void wplac(BigDecimal kwota) {
         saldo = saldo.add(kwota);
     }
 
-    /** Zmniejsza saldo i zapisuje kwotę w sumie wypłat z dzisiaj. */
+    /** Odejmuje pieniądze z salda i zapisuje wypłatę. */
     public void wyplac(BigDecimal kwota) {
         saldo = saldo.subtract(kwota);
         wyplaconoDzis = wyplaconoDzis.add(kwota);
     }
 
-    /** Rozpoczyna nowy dzień wypłat (zeruje sumę wypłaconych pieniędzy). */
+    /** Zaczyna nowy dzień i zeruje sumę wypłat. */
     public void ustawDzienWyplat(LocalDate dzien) {
         this.dzienWyplat = dzien;
         this.wyplaconoDzis = new BigDecimal("0.00");

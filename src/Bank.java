@@ -11,11 +11,11 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Warstwa danych bankomatu.
- * Przechowuje listę kont i historię operacji oraz zapisuje/odczytuje je z plików CSV.
+ * Klasa banku.
+ * Przechowuje konta i historię oraz zapisuje dane do plików CSV.
  */
 public class Bank {
-    /** Maksymalna kwota, jaką można wypłacić z jednego konta w ciągu jednego dnia. */
+    /** Największa kwota, jaką można wypłacić dziennie z jednego konta. */
     public static final BigDecimal DZIENNY_LIMIT_WYPLAT = new BigDecimal("1000.00");
 
     private static final String SEPARATOR = ";";
@@ -27,15 +27,12 @@ public class Bank {
     private static final DateTimeFormatter FORMAT_DATY_CZASU =
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
-    private final Path plikKont;
-    private final Path plikHistorii;
-    private final List<Konto> konta = new ArrayList<>();
-    private final List<Operacja> operacje = new ArrayList<>();
+    private final Path plikKont; // plik z kontami
+    private final Path plikHistorii; // plik z historią
+    private final List<Konto> konta = new ArrayList<>(); // lista kont
+    private final List<Operacja> operacje = new ArrayList<>(); // lista operacji
 
-    /**
-     * Tworzy bank na podstawie plików z podanego katalogu.
-     * Jeśli pliki nie istnieją, zostaną utworzone razem z przykładowymi kontami.
-     */
+    /** Wczytuje dane z podanego katalogu. */
     public Bank(Path katalogDanych) {
         this.plikKont = katalogDanych.resolve("konta.csv");
         this.plikHistorii = katalogDanych.resolve("historia.csv");
@@ -45,9 +42,10 @@ public class Bank {
     }
 
     // ---------------------------------------------------------------------
-    // Wczytywanie i zapisywanie plików CSV
+    // Wczytywanie i zapisywanie danych
     // ---------------------------------------------------------------------
 
+    /** Tworzy katalog, jeśli jeszcze nie istnieje. */
     private void utworzKatalog(Path katalog) {
         try {
             Files.createDirectories(katalog);
@@ -56,9 +54,10 @@ public class Bank {
         }
     }
 
+    /** Wczytuje konta z pliku CSV. */
     private void wczytajKonta() {
         try {
-            // Pierwsze uruchomienie - brak pliku kont oznacza utworzenie danych startowych.
+            // Jeśli nie ma pliku kont, tworzymy przykładowe konta.
             if (!Files.exists(plikKont) || Files.size(plikKont) == 0) {
                 dodajPrzykladoweKonta();
                 zapiszKonta();
@@ -66,7 +65,7 @@ public class Bank {
             }
 
             List<String> linie = Files.readAllLines(plikKont, StandardCharsets.UTF_8);
-            // Linia 0 to nagłówek, więc dane zaczynamy od indeksu 1.
+            // Pierwszy wiersz to nagłówek, więc zaczynamy od drugiego.
             for (int i = 1; i < linie.size(); i++) {
                 String linia = linie.get(i).trim();
                 if (linia.isEmpty()) {
@@ -75,7 +74,7 @@ public class Bank {
                 try {
                     konta.add(parsujKonto(linia));
                 } catch (RuntimeException e) {
-                    // Błędny wiersz nie powinien wyłączać całego bankomatu.
+                    // Błędny wiersz pomijamy, aby program dalej działał.
                     System.out.println("Uwaga: pominięto nieprawidłowy wiersz " + (i + 1)
                             + " w pliku kont.");
                 }
@@ -85,6 +84,7 @@ public class Bank {
         }
     }
 
+    /** Czyta jedno konto z wiersza CSV. */
     private Konto parsujKonto(String linia) {
         String[] dane = linia.split(SEPARATOR, -1);
         if (dane.length != 8) {
@@ -117,6 +117,7 @@ public class Bank {
                 zablokowane, wyplaconoDzis, dzienWyplat);
     }
 
+    /** Zapisuje wszystkie konta do pliku CSV. */
     private void zapiszKonta() {
         List<String> linie = new ArrayList<>();
         linie.add(NAGLOWEK_KONT);
@@ -140,6 +141,7 @@ public class Bank {
         zapiszLinie(plikKont, linie, "kont");
     }
 
+    /** Wczytuje historię operacji z pliku CSV. */
     private void wczytajHistorie() {
         try {
             if (!Files.exists(plikHistorii) || Files.size(plikHistorii) == 0) {
@@ -165,6 +167,7 @@ public class Bank {
         }
     }
 
+    /** Czyta jedną operację z wiersza CSV. */
     private Operacja parsujOperacje(String linia) {
         String[] dane = linia.split(SEPARATOR, -1);
         if (dane.length != 5) {
@@ -179,6 +182,7 @@ public class Bank {
                 new BigDecimal(dane[4].trim()));
     }
 
+    /** Zapisuje całą historię do pliku CSV. */
     private void zapiszHistorie() {
         List<String> linie = new ArrayList<>();
         linie.add(NAGLOWEK_HISTORII);
@@ -195,6 +199,7 @@ public class Bank {
         zapiszLinie(plikHistorii, linie, "historii");
     }
 
+    /** Zapisuje podane linie do pliku. */
     private void zapiszLinie(Path plik, List<String> linie, String nazwa) {
         try {
             Files.write(plik, linie, StandardCharsets.UTF_8);
@@ -203,11 +208,12 @@ public class Bank {
         }
     }
 
-    /** Zamienia kwotę na tekst z kropką i dwoma miejscami po przecinku, np. 150.00. */
+    /** Zamienia kwotę na tekst do pliku CSV, np. 150.00. */
     private String formatujDoCsv(BigDecimal kwota) {
         return kwota.setScale(2, RoundingMode.HALF_UP).toPlainString();
     }
 
+    /** Dodaje trzy przykładowe konta. */
     private void dodajPrzykladoweKonta() {
         BigDecimal zero = new BigDecimal("0.00");
         konta.add(new Konto("1111222233334444", "1234", "Jan", "Kowalski",
@@ -219,10 +225,10 @@ public class Bank {
     }
 
     // ---------------------------------------------------------------------
-    // Operacje na kontach i historii
+    // Operacje bankowe
     // ---------------------------------------------------------------------
 
-    /** Szuka konta po numerze karty. Zwraca null, jeśli karty nie ma w pliku. */
+    /** Szuka konta po numerze karty. */
     public Konto znajdzKonto(String numerKarty) {
         for (Konto konto : konta) {
             if (konto.getNumerKarty().equals(numerKarty)) {
@@ -232,10 +238,7 @@ public class Bank {
         return null;
     }
 
-    /**
-     * Jeśli od ostatniej wypłaty minął dzień (lub konto nie ma jeszcze daty),
-     * zeruje dzisiejszą sumę wypłat i zapisuje zmianę do pliku.
-     */
+    /** Zeruje sumę wypłat, jeśli zaczął się nowy dzień. */
     public void odswiezDzienWyplat(Konto konto) {
         LocalDate dzisiaj = LocalDate.now();
         if (konto.getDzienWyplat() == null || !konto.getDzienWyplat().equals(dzisiaj)) {
@@ -244,36 +247,37 @@ public class Bank {
         }
     }
 
-    /** Ile pieniędzy klient może jeszcze wypłacić dzisiaj. */
+    /** Ile pieniędzy można jeszcze wypłacić dzisiaj. */
     public BigDecimal dostepnyLimitWyplat(Konto konto) {
         BigDecimal pozostalo = DZIENNY_LIMIT_WYPLAT.subtract(konto.getWyplaconoDzis());
         return pozostalo.max(new BigDecimal("0.00"));
     }
 
-    /** Blokuje kartę na stałe i od razu zapisuje to w pliku kont. */
+    /** Blokuje kartę i zapisuje zmianę. */
     public void zablokujKonto(Konto konto) {
         konto.zablokuj();
         zapiszKonta();
     }
 
-    /** Wpłata: zwiększa saldo i dodaje wpis do historii. */
+    /** Wpłaca pieniądze i zapisuje operację. */
     public void wplac(Konto konto, BigDecimal kwota) {
         konto.wplac(kwota);
         dodajOperacje(konto, "WPŁATA", kwota);
     }
 
-    /** Wypłata: zmniejsza saldo i dodaje wpis do historii. */
+    /** Wypłaca pieniądze i zapisuje operację. */
     public void wyplac(Konto konto, BigDecimal kwota) {
         konto.wyplac(kwota);
         dodajOperacje(konto, "WYPŁATA", kwota);
     }
 
-    /** Zmiana PIN-u: zapisuje nowy PIN i dodaje wpis do historii (kwota 0,00). */
+    /** Zmienia PIN i zapisuje operację. */
     public void zmienPin(Konto konto, String nowyPin) {
         konto.zmienPin(nowyPin);
         dodajOperacje(konto, "ZMIANA PIN", new BigDecimal("0.00"));
     }
 
+    /** Dodaje operację do historii i zapisuje pliki. */
     private void dodajOperacje(Konto konto, String typ, BigDecimal kwota) {
         operacje.add(new Operacja(konto.getNumerKarty(), LocalDateTime.now(), typ,
                 kwota, konto.getSaldo()));
@@ -281,7 +285,7 @@ public class Bank {
         zapiszHistorie();
     }
 
-    /** Zwraca kopię historii tylko dla wybranego konta (w kolejności chronologicznej). */
+    /** Zwraca historię wybranego konta. */
     public List<Operacja> historiaKonta(Konto konto) {
         List<Operacja> wynik = new ArrayList<>();
         for (Operacja operacja : operacje) {

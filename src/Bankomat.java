@@ -9,19 +9,16 @@ import java.util.NoSuchElementException;
 import java.util.Scanner;
 
 /**
- * Konsolowy bankomat.
- *
- * Program działa w pętli: pyta o numer karty i PIN, a po zalogowaniu pozwala
- * sprawdzić saldo, wpłacić pieniądze, wypłacić je, zmienić PIN, zobaczyć historię
- * operacji i się wylogować. Dane kont i historia są przechowywane w plikach CSV
- * w katalogu "data".
+ * Główna klasa programu.
+ * Obsługuje logowanie i menu bankomatu.
  */
 public class Bankomat {
-    private static final int MAKS_PROB_PIN = 3;
-    private static final Path KATALOG_DANYCH = Paths.get("data");
+    private static final int MAKS_PROB_PIN = 3; // liczba prób PIN-u
+    private static final Path KATALOG_DANYCH = Paths.get("data"); // pliki z danymi
     private static final DateTimeFormatter FORMAT_DATY_CZASU =
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
+    /** Uruchamia program. */
     public static void main(String[] args) {
         Bank bank;
         try {
@@ -34,14 +31,14 @@ public class Bankomat {
         try (Scanner scanner = new Scanner(System.in, StandardCharsets.UTF_8)) {
             uruchomBankomat(bank, scanner);
         } catch (NoSuchElementException e) {
-            // Sytuacja np. po wciśnięciu Ctrl+Z lub po skończeniu danych wejściowych.
+            // Na przykład po Ctrl+Z lub po końcu danych.
             System.out.println("\nBrak danych wejściowych - zamykanie programu.");
         } catch (IllegalStateException e) {
             System.out.println("\nBłąd: " + e.getMessage());
         }
     }
 
-    /** Główna pętla bankomatu - obsługuje kolejnych klientów aż do wpisania 0. */
+    /** Główna pętla: obsługuje kolejnych klientów. */
     private static void uruchomBankomat(Bank bank, Scanner scanner) {
         while (true) {
             wypiszNaglowek();
@@ -50,17 +47,20 @@ public class Bankomat {
                     .replace(" ", "")
                     .replace("-", "");
 
+            // 0 kończy program.
             if (numerKarty.equals("0")) {
                 System.out.println("Zamykanie bankomatu. Do widzenia!");
                 return;
             }
 
+            // Numer karty musi mieć 16 cyfr.
             if (!numerKarty.matches("\\d{16}")) {
                 System.out.println("Nieprawidłowy numer karty. Wpisz dokładnie 16 cyfr.");
                 System.out.println();
                 continue;
             }
 
+            // Szukamy konta przypisanego do karty.
             Konto konto = bank.znajdzKonto(numerKarty);
             if (konto == null) {
                 System.out.println("Nie znaleziono konta o podanym numerze karty.");
@@ -68,6 +68,7 @@ public class Bankomat {
                 continue;
             }
 
+            // Zablokowana karta nie pozwala się zalogować.
             if (konto.isZablokowane()) {
                 System.out.println("Ta karta jest zablokowana. Skontaktuj się z bankiem.");
                 System.out.println();
@@ -85,10 +86,7 @@ public class Bankomat {
         }
     }
 
-    /**
-     * Logowanie PIN-em. Klient ma 3 próby; po trzeciej błędnej próbie karta
-     * zostaje zablokowana i zapisana w pliku.
-     */
+    /** Logowanie PIN-em. Po 3 błędach karta jest blokowana. */
     private static boolean zaloguj(Bank bank, Konto konto, Scanner scanner) {
         for (int proba = 1; proba <= MAKS_PROB_PIN; proba++) {
             String pin = wczytaj(scanner, "Podaj PIN: ");
@@ -100,6 +98,7 @@ public class Bankomat {
             if (pozostaleProby > 0) {
                 System.out.println("Nieprawidłowy PIN. Pozostałe próby: " + pozostaleProby + ".");
             } else {
+                // Trzecia błędna próba blokuje kartę.
                 bank.zablokujKonto(konto);
                 System.out.println("Nieprawidłowy PIN. Karta została zablokowana "
                         + "po 3 nieudanych próbach.");
@@ -108,7 +107,7 @@ public class Bankomat {
         return false;
     }
 
-    /** Wyświetla menu i wykonuje wybraną operację, aż do wylogowania. */
+    /** Pokazuje menu i wykonuje wybraną operację. */
     private static void obsluzKonto(Bank bank, Konto konto, Scanner scanner) {
         while (true) {
             wyswietlMenu();
@@ -141,7 +140,7 @@ public class Bankomat {
         }
     }
 
-    /** Opcja 1: saldo oraz informacja o wykorzystaniu dziennego limitu wypłat. */
+    /** Pokazuje saldo i pozostały limit wypłat. */
     private static void pokazSaldo(Bank bank, Konto konto) {
         bank.odswiezDzienWyplat(konto);
         System.out.println("Saldo konta: " + formatujKwote(konto.getSaldo()));
@@ -150,7 +149,7 @@ public class Bankomat {
                 + formatujKwote(bank.dostepnyLimitWyplat(konto)));
     }
 
-    /** Opcja 2: wpłata gotówki. */
+    /** Obsługuje wpłatę gotówki. */
     private static void obsluzWplate(Bank bank, Konto konto, Scanner scanner) {
         System.out.println("Wpłata gotówki.");
         BigDecimal kwota = wczytajKwote(scanner, "Podaj kwotę wpłaty: ");
@@ -160,23 +159,25 @@ public class Bankomat {
         System.out.println("Nowe saldo: " + formatujKwote(konto.getSaldo()) + ".");
     }
 
-    /** Opcja 3: wypłata gotówki z kontrolą kwoty, salda i dziennego limitu. */
+    /** Obsługuje wypłatę gotówki. */
     private static void obsluzWyplate(Bank bank, Konto konto, Scanner scanner) {
         System.out.println("Wypłata gotówki (kwota musi być wielokrotnością 10 zł).");
         BigDecimal kwota = wczytajKwote(scanner, "Podaj kwotę wypłaty: ");
 
+        // Kwota musi być wielokrotnością 10 zł.
         if (kwota.remainder(BigDecimal.TEN).compareTo(BigDecimal.ZERO) != 0) {
             System.out.println("Wypłata jest możliwa tylko w wielokrotnościach 10 zł.");
             return;
         }
 
+        // Nie można wypłacić więcej, niż jest na koncie.
         if (kwota.compareTo(konto.getSaldo()) > 0) {
             System.out.println("Brak wystarczających środków. Saldo: "
                     + formatujKwote(konto.getSaldo()) + ".");
             return;
         }
 
-        // Przed sprawdzeniem limitu upewniamy się, że liczymy wypłaty z właściwego dnia.
+        // Sprawdzamy dzienny limit wypłat.
         bank.odswiezDzienWyplat(konto);
         BigDecimal dostepnyLimit = bank.dostepnyLimitWyplat(konto);
         if (kwota.compareTo(dostepnyLimit) > 0) {
@@ -192,27 +193,31 @@ public class Bankomat {
                 + formatujKwote(bank.dostepnyLimitWyplat(konto)) + ".");
     }
 
-    /** Opcja 4: zmiana PIN-u po potwierdzeniu aktualnego PIN-u. */
+    /** Obsługuje zmianę PIN-u. */
     private static void obsluzZmianePin(Bank bank, Konto konto, Scanner scanner) {
         System.out.println("Zmiana PIN-u (nowy PIN musi mieć dokładnie 4 cyfry).");
 
+        // Najpierw sprawdzamy aktualny PIN.
         String obecnyPin = wczytaj(scanner, "Podaj aktualny PIN: ");
         if (!konto.sprawdzPin(obecnyPin)) {
             System.out.println("Aktualny PIN jest nieprawidłowy. PIN nie został zmieniony.");
             return;
         }
 
+        // Nowy PIN musi mieć dokładnie 4 cyfry.
         String nowyPin = wczytaj(scanner, "Podaj nowy PIN: ");
         if (!nowyPin.matches("\\d{4}")) {
             System.out.println("PIN musi składać się z dokładnie 4 cyfr. PIN nie został zmieniony.");
             return;
         }
 
+        // Nowy PIN musi różnić się od starego.
         if (nowyPin.equals(obecnyPin)) {
             System.out.println("Nowy PIN musi różnić się od aktualnego. PIN nie został zmieniony.");
             return;
         }
 
+        // Nowy PIN trzeba wpisać dwa razy.
         String powtorzonyPin = wczytaj(scanner, "Powtórz nowy PIN: ");
         if (!nowyPin.equals(powtorzonyPin)) {
             System.out.println("Podane PIN-y różnią się. PIN nie został zmieniony.");
@@ -223,7 +228,7 @@ public class Bankomat {
         System.out.println("PIN został pomyślnie zmieniony.");
     }
 
-    /** Opcja 5: historia operacji zalogowanego klienta. */
+    /** Pokazuje historię operacji. */
     private static void pokazHistorie(Bank bank, Konto konto) {
         List<Operacja> historia = bank.historiaKonta(konto);
         if (historia.isEmpty()) {
@@ -245,16 +250,16 @@ public class Bankomat {
         }
     }
 
-    // ---------------------------------------------------------------------
-    // Pomocnicze metody konsoli
-    // ---------------------------------------------------------------------
+    // Metody pomocnicze
 
+    /** Wyświetla nagłówek ekranu. */
     private static void wypiszNaglowek() {
         System.out.println("========================================");
         System.out.println("           BANKOMAT - KONSOLA           ");
         System.out.println("========================================");
     }
 
+    /** Wyświetla menu. */
     private static void wyswietlMenu() {
         System.out.println("========== MENU ==========");
         System.out.println("1. Sprawdź saldo");
@@ -266,10 +271,7 @@ public class Bankomat {
         System.out.println("==========================");
     }
 
-    /**
-     * Wczytuje całą linię od użytkownika. Jeśli dane wejściowe się skończyły,
-     * rzuca NoSuchElementException, które main obsługuje i kończy program.
-     */
+    /** Wczytuje jedną linię tekstu. */
     private static String wczytaj(Scanner scanner, String komunikat) {
         System.out.print(komunikat);
         if (!scanner.hasNextLine()) {
@@ -279,17 +281,16 @@ public class Bankomat {
     }
 
     /**
-     * Wczytuje poprawną kwotę większą od zera. Dopuszcza przecinek lub kropkę
-     * jako separator dziesiętny i maksymalnie dwa miejsca po separatorze.
-     * Błędne dane (litery, zero, liczby ujemne) powodują ponowne pytanie,
-     * a nie zakończenie programu.
+     * Wczytuje kwotę większą od zera.
+     * Litery, zero i liczby ujemne są odrzucane.
      */
     private static BigDecimal wczytajKwote(Scanner scanner, String komunikat) {
         while (true) {
             String tekst = wczytaj(scanner, komunikat)
                     .replace(" ", "")
-                    .replace("\u00A0", ""); // twarda spacja, np. po wklejeniu kwoty
+                    .replace("\u00A0", ""); // twarda spacja
 
+            // Sprawdzamy, czy tekst jest poprawną liczbą.
             if (!tekst.matches("[+-]?\\d+(?:[.,]\\d{1,2})?")) {
                 System.out.println("Nieprawidłowa kwota. Wpisz liczbę dodatnią, "
                         + "np. 100 lub 250,50.");
@@ -304,6 +305,7 @@ public class Bankomat {
                 continue;
             }
 
+            // Kwota musi być większa od zera.
             if (kwota.compareTo(BigDecimal.ZERO) <= 0) {
                 System.out.println("Kwota musi być większa od zera.");
                 continue;
@@ -313,7 +315,7 @@ public class Bankomat {
         }
     }
 
-    /** Formatuje kwotę po polsku, np. 1500.5 -> "1 500,50 zł". */
+    /** Pokazuje kwotę po polsku, np. 1 500,50 zł. */
     private static String formatujKwote(BigDecimal kwota) {
         String tekst = String.format(Locale.US, "%,.2f", kwota);
         return tekst.replace(',', ' ').replace('.', ',') + " zł";

@@ -2,15 +2,16 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 /**
- * Pojedynczy wpis w historii operacji: data, typ, kwota i saldo po operacji.
+ * Klasa opisuje jedną operację w historii.
  */
 public class Operacja {
-    private final String numerKarty;
-    private final LocalDateTime data;
-    private final String typ;
-    private final BigDecimal kwota;
-    private final BigDecimal saldoPo;
+    private final String numerKarty; // kto wykonał operację
+    private final LocalDateTime data; // data i godzina
+    private final String typ; // rodzaj operacji
+    private final BigDecimal kwota; // kwota operacji
+    private final BigDecimal saldoPo; // saldo po operacji
 
+    /** Tworzy nową operację. */
     public Operacja(String numerKarty, LocalDateTime data, String typ,
                     BigDecimal kwota, BigDecimal saldoPo) {
         this.numerKarty = numerKarty;
